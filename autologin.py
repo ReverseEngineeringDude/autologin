@@ -209,6 +209,7 @@ def main():
     parser.add_argument("-u", "--username", help="Portal username (or use WIFI_USERNAME env var)")
     parser.add_argument("-p", "--password", help="Portal password (or use WIFI_PASSWORD env var)")
     parser.add_argument("--headless", action="store_true", help="Run browser in headless mode")
+    parser.add_argument("--monitor", action="store_true", help="Continuously monitor connection and re-login if needed")
     parser.add_argument(
         "--debug",
         action="store_true",
@@ -216,27 +217,39 @@ def main():
     )
     args = parser.parse_args()
 
-    if not wifi_reachable():
-        print("[-] Portal not reachable (WiFi disconnected or different network).")
-        sys.exit(1)
-
-    if already_online() and not args.debug:
-        print("[+] Internet already working; no login needed. Use --debug to force portal login.")
-        sys.exit(0)
-
-    if args.debug:
-        print("[*] Debug mode enabled: continuing even though internet may already be working.")
-
     username, password = get_credentials(args)
 
-    # 1. Try high-speed request login first
-    if login_via_requests(username, password):
-        sys.exit(0)
+    first_run = True
+    while True:
+        if not wifi_reachable():
+            print("[-] Portal not reachable (WiFi disconnected or different network).")
+            if not args.monitor:
+                sys.exit(1)
+            print("[*] Monitoring mode: waiting 10s for WiFi to connect...")
+            time.sleep(10)
+            continue
 
-    # 2. Fallback to browser if needed
-    print("[*] Falling back to browser-based login...")
-    ok = login_via_browser(username, password, headless=args.headless)
-    sys.exit(0 if ok else 1)
+        if already_online() and not (args.debug and first_run):
+            if not args.monitor:
+                print("[+] Internet already working; no login needed. Use --debug to force portal login.")
+                sys.exit(0)
+            # Just wait for next check
+        else:
+            if args.debug and first_run:
+                print("[*] Debug mode enabled: continuing even though internet may already be working.")
+
+            # 1. Try high-speed request login first
+            if not login_via_requests(username, password):
+                # 2. Fallback to browser if needed
+                print("[*] Falling back to browser-based login...")
+                login_via_browser(username, password, headless=args.headless)
+
+        if not args.monitor:
+            break
+        
+        first_run = False
+        print("[*] Monitoring: Connection OK. Checking again in 60s...")
+        time.sleep(60)
 
 
 if __name__ == "__main__":

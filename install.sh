@@ -41,7 +41,8 @@ After=network.target
 [Service]
 Type=simple
 WorkingDirectory=$SCRIPT_DIR
-ExecStart=$PYTHON_EXEC $SCRIPT_DIR/autologin.py
+ExecStartPre=/usr/bin/sleep 20
+ExecStart=$PYTHON_EXEC $SCRIPT_DIR/autologin.py --monitor
 Restart=on-failure
 RestartSec=30
 
@@ -53,5 +54,20 @@ systemctl --user daemon-reload
 systemctl --user enable autologin-wifi.service
 systemctl --user start autologin-wifi.service
 
+echo "[*] Adding 'redconnect' alias to shell profiles..."
+ALIAS_LINE="alias redconnect='$PYTHON_EXEC $SCRIPT_DIR/autologin.py'"
+for PROFILE in "$HOME/.bashrc" "$HOME/.zshrc"; do
+    if [ -f "$PROFILE" ]; then
+        if ! grep -q "alias redconnect=" "$PROFILE"; then
+            echo "$ALIAS_LINE" >> "$PROFILE"
+            echo "[+] Added to $PROFILE"
+        else
+            sed -i "s|alias redconnect=.*|$ALIAS_LINE|" "$PROFILE"
+            echo "[*] Updated in $PROFILE"
+        fi
+    fi
+done
+
 echo "[+] Setup complete! The script will now run automatically on login."
+echo "[*] You can manually trigger a connection check with: redconnect"
 echo "[*] You can check status with: systemctl --user status autologin-wifi.service"
